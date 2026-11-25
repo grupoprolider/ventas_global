@@ -1,4 +1,4 @@
-const CACHE_NAME = 'gpl-cache-v1795030500000';
+const CACHE_NAME = 'gpl-cache-v1795610000000';
 
 self.addEventListener('install', (event) => {
     // Instalación rápida sin esperar

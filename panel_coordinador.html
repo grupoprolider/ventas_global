@@ -680,10 +680,13 @@
                         }
                     });
                     globalIntegrantes.forEach(p => {
-                        if (p.nombre && p.nombre.includes('(BAJA)')) {
+                        const esBaja = (p.nombre && (p.nombre.toUpperCase().includes('(BAJA)') || p.nombre.toUpperCase().includes('BAJA'))) || (p.fecha_baja && String(p.fecha_baja).trim() !== '');
+                        if (esBaja) {
                             let objAjustado = mapBajasNetas[p.id] || 0;
                             if (objAjustado < 0) objAjustado = 0;
-                            p.objetivo_campana = objAjustado;
+                            if (p.objetivo_campana === undefined || p.objetivo_campana > objAjustado) {
+                                p.objetivo_campana = objAjustado;
+                            }
                         }
                     });
                     globalVentas = ventas;

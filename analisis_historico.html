@@ -946,7 +946,8 @@
                             }
 
                             // Ajuste por baja
-                            if (v.nombre.includes('(BAJA)')) {
+                            const esBajaVend = (v.nombre && (v.nombre.toUpperCase().includes('(BAJA)') || v.nombre.toUpperCase().includes('BAJA'))) || (v.fecha_baja && String(v.fecha_baja).trim() !== '');
+                            if (esBajaVend) {
                                 if (n < vObj) vObj = Math.max(0, n);
                             }
 

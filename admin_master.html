@@ -973,6 +973,34 @@
             if (error) {
                 alert("Error al actualizar: " + error.message);
             } else {
+                if (campo === 'fecha_baja' && val) {
+                    try {
+                        const hoy = new Date();
+                        const meses = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
+                        let mIndex = hoy.getDate() >= 16 ? hoy.getMonth() + 1 : hoy.getMonth();
+                        let y = hoy.getFullYear();
+                        if (mIndex > 11) { mIndex = 0; y++; }
+                        const campanaActual = 'Campaña ' + meses[mIndex] + ' ' + y;
+
+                        const { data: ventasVend } = await clienteSupabase.from('registro_ventas')
+                            .select('ventas_cerradas, bajas')
+                            .eq('campana', campanaActual)
+                            .eq('vendedor_id', id);
+
+                        let vtsNetas = 0;
+                        (ventasVend || []).forEach(v => {
+                            vtsNetas += (v.ventas_cerradas || 0) - (v.bajas || 0);
+                        });
+                        if (vtsNetas < 0) vtsNetas = 0;
+
+                        await clienteSupabase.from('perfiles').update({ objetivo_campana: vtsNetas }).eq('id', id);
+                        await clienteSupabase.from('historial_objetivos').upsert([{
+                            vendedor_id: id,
+                            campana: campanaActual,
+                            objetivo_ventas: vtsNetas
+                        }], { onConflict: 'vendedor_id,campana' });
+                    } catch(eH) {}
+                }
                 refrescarDatos();
             }
         }
@@ -1701,18 +1729,56 @@
         }
 
         async function darDeBajaPerfil(id, nombreActual) {
-            if (nombreActual.includes('(BAJA)')) {
+            if (nombreActual.toUpperCase().includes('(BAJA)')) {
                 return alert("Este perfil ya está dado de baja.");
             }
-            if (!confirm(`¿Estás seguro de que querés marcar a ${nombreActual} como (BAJA) ?\nEsto ocultará su perfil (salvo que tenga ventas) de los radares activos y registrará la fecha de baja de hoy.`)) return;
+            if (!confirm(`¿Estás seguro de que querés marcar a ${nombreActual} como (BAJA)?\n\nAl procesar la baja:\n1. Se igualará su objetivo mensual a la cantidad de ventas netas que tenga en esta campaña (para no perjudicar el objetivo del equipo ni de la sucursal).\n2. Se registrará la fecha de baja de hoy.`)) return;
             
+            // 1. Determinar campaña actual
+            const hoy = new Date();
+            const meses = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
+            let mIndex = hoy.getDate() >= 16 ? hoy.getMonth() + 1 : hoy.getMonth();
+            let y = hoy.getFullYear();
+            if (mIndex > 11) { mIndex = 0; y++; }
+            const campanaActual = 'Campaña ' + meses[mIndex] + ' ' + y;
+
+            // 2. Traer ventas de esta campaña para el vendedor
+            const { data: ventasVend } = await clienteSupabase.from('registro_ventas')
+                .select('ventas_cerradas, bajas')
+                .eq('campana', campanaActual)
+                .eq('vendedor_id', id);
+
+            let vtsNetas = 0;
+            (ventasVend || []).forEach(v => {
+                vtsNetas += (v.ventas_cerradas || 0) - (v.bajas || 0);
+            });
+            if (vtsNetas < 0) vtsNetas = 0;
+
             const nuevoNombre = nombreActual + ' (BAJA)';
-            const hoyStr = new Date().toISOString().split('T')[0];
-            const { error } = await clienteSupabase.from('perfiles').update({ nombre: nuevoNombre, fecha_baja: hoyStr }).eq('id', id);
+            const hoyStr = hoy.toISOString().split('T')[0];
+
+            // 3. Actualizar perfil con el objetivo emparejado
+            const { error } = await clienteSupabase.from('perfiles').update({ 
+                nombre: nuevoNombre, 
+                fecha_baja: hoyStr,
+                objetivo_campana: vtsNetas
+            }).eq('id', id);
+
+            // 4. Actualizar o insertar en historial_objetivos para la campaña actual
+            try {
+                await clienteSupabase.from('historial_objetivos').upsert([{
+                    vendedor_id: id,
+                    campana: campanaActual,
+                    objetivo_ventas: vtsNetas
+                }], { onConflict: 'vendedor_id,campana' });
+            } catch(eHist) {
+                console.warn("No se pudo actualizar historial_objetivos:", eHist);
+            }
             
             if (error) {
                 alert("Error al dar de baja: " + error.message);
             } else {
+                alert(`¡Baja procesada con éxito!\n\nEl objetivo de ${nombreActual} se ajustó a ${vtsNetas} ventas (igual a sus ventas netas actuales) para que el equipo y la sucursal no queden perjudicados.`);
                 refrescarDatos();
             }
         }

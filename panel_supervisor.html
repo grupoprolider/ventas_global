@@ -739,14 +739,19 @@
                 // Ajustar objetivo de inactivos (BAJA)
                 let mapBajasNetas = {};
                 globalVentas.forEach(v => {
-                    mapBajasNetas[v.vendedor_id] = (mapBajasNetas[v.vendedor_id] || 0) + (v.ventas_cerradas || 0) - (v.bajas || 0);
+                    if (v.ventas_cerradas || v.bajas) {
+                        mapBajasNetas[v.vendedor_id] = (mapBajasNetas[v.vendedor_id] || 0) + (v.ventas_cerradas || 0) - (v.bajas || 0);
+                    }
                 });
                 if(typeof globalIntegrantes !== 'undefined') {
                     globalIntegrantes.forEach(p => {
-                        if (p.nombre && p.nombre.includes('(BAJA)')) {
+                        const esBaja = (p.nombre && (p.nombre.toUpperCase().includes('(BAJA)') || p.nombre.toUpperCase().includes('BAJA'))) || (p.fecha_baja && String(p.fecha_baja).trim() !== '');
+                        if (esBaja) {
                             let objAjustado = mapBajasNetas[p.id] || 0;
                             if (objAjustado < 0) objAjustado = 0;
-                            p.objetivo_campana = objAjustado;
+                            if (p.objetivo_campana === undefined || p.objetivo_campana > objAjustado) {
+                                p.objetivo_campana = objAjustado;
+                            }
                         }
                     });
                 }
@@ -1081,10 +1086,26 @@
             // Evitar agregar (BAJA) multiples veces si ya lo tiene
             let nuevoNombre = vendedor.nombre.includes('(BAJA)') ? vendedor.nombre : vendedor.nombre + ' (BAJA)';
 
+            let hoyStr = new Date().toISOString().split('T')[0];
             const { error } = await clienteSupabase.from('perfiles').update({ 
                 nombre: nuevoNombre,
+                fecha_baja: hoyStr,
                 objetivo_campana: vtsNetas
             }).eq('id', venId);
+
+            try {
+                const hoy = new Date();
+                const meses = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
+                let mIndex = hoy.getDate() >= 16 ? hoy.getMonth() + 1 : hoy.getMonth();
+                let y = hoy.getFullYear();
+                if (mIndex > 11) { mIndex = 0; y++; }
+                const campanaActual = 'Campaña ' + meses[mIndex] + ' ' + y;
+                await clienteSupabase.from('historial_objetivos').upsert([{
+                    vendedor_id: venId,
+                    campana: campanaActual,
+                    objetivo_ventas: vtsNetas
+                }], { onConflict: 'vendedor_id,campana' });
+            } catch(eHist) {}
             
             if (error) return alert("Error al dar de baja: " + error.message);
             alert("¡Vendedor procesado como BAJA con éxito!");
