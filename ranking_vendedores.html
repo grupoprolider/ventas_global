@@ -954,7 +954,7 @@
 
                     const miAg = miEq ? L_Agencias.find(a => a.id === miEq.agencia_id) : null;
 
-                    return { nom: p.nombre, eq: miEq?.nombre || '-', ag: miAg?.nombre || 'Sin Agencia', neta, monto: m, vts: v, bajas: b, ent, prom: neta > 0 ? (ent / neta).toFixed(1) : '-', color: miAg?.color_hex || '#444' };
+                    return { nom: p.nombre, eq: miEq?.nombre || '-', ag: miAg?.nombre || 'Sin Agencia', cat: p.categoria || 'Junior', rol: p.rol || 'Vendedor', neta, monto: m, vts: v, bajas: b, ent, prom: neta > 0 ? (ent / neta).toFixed(1) : '-', color: miAg?.color_hex || '#444' };
 
                 }).sort((a,b) => b.neta - a.neta || b.monto - a.monto);
 
@@ -1108,7 +1108,7 @@
 
                     <td class="info-principal">
 
-                        <span class="col-nombre">${v.nom}</span><span class="sub-txt">${v.eq} • ${v.ag}</span>
+                        <span class="col-nombre">${v.nom}</span><span class="sub-txt">${v.eq} • ${v.ag} • <b style="color:${v.cat === 'Senior' ? '#d97706' : 'inherit'};">${v.cat === 'Senior' ? 'SENIOR' : 'JUNIOR'}</b></span>
 
                     </td>
 
@@ -1232,7 +1232,7 @@
 
 
 
-            let hojaRanking = nacList.map((v, idx) => ({ "Puesto": idx + 1, "Vendedor/a": v.nom, "Equipo Asociado": v.eq, "Ventas Brutas": v.vts, "Entrevistas": v.ent, "Bajas": v.bajas, "Ventas Netas": v.neta, "Facturación Total ($)": v.monto }));
+            let hojaRanking = nacList.map((v, idx) => ({ "Puesto": idx + 1, "Vendedor/a": v.nom, "Categoría": v.cat || 'Junior', "Equipo Asociado": v.eq, "Ventas Brutas": v.vts, "Entrevistas": v.ent, "Bajas": v.bajas, "Ventas Netas": v.neta, "Facturación Total ($)": v.monto }));
 
             let hojaDetalle = L_Vtas.map(v => {
 
