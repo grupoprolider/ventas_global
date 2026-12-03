@@ -820,48 +820,85 @@
         let chartInstBancos = null;
         let chartInstBeneficios = null;
 
+        function esNombreDeBanco(txt) {
+            if (!txt) return false;
+            let nb = String(txt).toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+            if (/\b(SA|SAU|CL)\b/.test(nb)) return true;
+            if (nb === "NACION") return true;
+            const keywordsBanco = [
+                "BANCO", "SANTANDER", "MACRO", "GALICIA", "BBVA", "FRANCES", "PATAGONIA",
+                "CREDICOOP", "ICBC", "SUPERVIELLE", "COLUMBIA", "NARANJA", "BRUBANK",
+                "HIPOTECARIO", "INDUSTRIAL", "PIANO", "COMAFI", "COINAG", "VISA",
+                "MASTERCARD", "CORRIENTES", "CHACO", "SANTIAGO DEL ESTERO", "SANTA FE",
+                "ENTRE RIOS", "SAN JUAN", "FORMOSA", "CORDOBA (PROVINCIA)", "BUENOS AIRES (PROVINCIA)",
+                "BUENOS AIRES (CIUDAD)", "ROSARIO (MUNICIPAL)", "MERCADO PAGO"
+            ];
+            return keywordsBanco.some(k => nb.includes(k));
+        }
+
         function normalizarBeneficio(txt) {
-            if (txt === null || txt === undefined) return 'Otro';
-            txt = String(txt);
-            if (txt.trim() === '') return 'Otro';
-            let nb = txt.toUpperCase().trim();
-            nb = nb.normalize("NFD").replace(/[\u0300-\u036f]/g, ""); 
-            nb = nb.replace(/\uFFFD/g, "O");
+            if (txt === null || txt === undefined) return 'Otros';
+            txt = String(txt).trim();
+            if (txt === '' || txt.toUpperCase() === 'N/A' || txt === '-') return 'Otros';
+            let nb = txt.toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\uFFFD/g, "O").trim();
             
-            if(nb.includes("ASIGNACION") && nb.includes("HIJO")) return "Asignación Univ. por Hijo";
-            if(nb.includes("EMPLEADO") || nb.includes("FORMAL") || nb.includes("DEPENDENCIA") || nb.includes("PUBLICO") || nb.includes("PRIVADO")) return "Empleado Formal";
-            if(nb.includes("JUBILACION") && nb.includes("MAYOR")) return "Jubilación Mayor";
-            if(nb.includes("JUBILACION") && nb.includes("MENOR")) return "Jubilación Menor";
-            if(nb.includes("PENSION") && nb.includes("CONTRIBUTIVA")) return "Pensión no Contributiva";
-            if(nb.includes("MONOTRIBUTO") || nb.includes("MONOTRIBUTISTA") || nb.includes("AUTONOMO")) return "Monotributista / Autónomo";
-            if(nb.includes("PLAN SOCIAL") || nb.includes("POTENCIAR")) return "Planes Sociales";
-            if(nb.includes("OTRO")) return "Otros";
+            if (nb.includes("ASIGNACION") && nb.includes("HIJO")) return "Asignación Univ. por Hijo";
+            if (nb.includes("EMPLEADO") || nb.includes("FORMAL") || nb.includes("DEPENDENCIA") || nb.includes("PUBLICO") || nb.includes("PRIVADO")) return "Empleado Formal";
+            if (nb.includes("JUBILACION") && nb.includes("MAYOR")) return "Jubilación Mayor";
+            if (nb.includes("JUBILACION") && nb.includes("MENOR")) return "Jubilación Menor";
+            if (nb.includes("PENSION") && nb.includes("CONTRIBUTIVA")) return "Pensión no Contributiva";
+            if (nb.includes("MONOTRIBUTO") || nb.includes("MONOTRIBUTISTA") || nb.includes("AUTONOMO")) return "Monotributista / Autónomo";
+            if (nb.includes("PLAN SOCIAL") || nb.includes("POTENCIAR")) return "Planes Sociales";
+            if (nb === "GENERAL") return "General";
+            if (nb.includes("OTRO")) return "Otros";
+            // Evitar que un nombre de banco cargado por error contamine el gráfico de beneficios
+            if (esNombreDeBanco(txt)) return "Otros";
             
             return txt.charAt(0).toUpperCase() + txt.slice(1).toLowerCase();
         }
 
         function normalizarBanco(txt) {
-            if (txt === null || txt === undefined) return 'Otro';
-            txt = String(txt);
-            if (txt.trim() === '') return 'Otro';
-            let nb = txt.toUpperCase().trim();
-            nb = nb.normalize("NFD").replace(/[\u0300-\u036f]/g, ""); 
-            nb = nb.replace(/\uFFFD/g, "O");
+            if (txt === null || txt === undefined) return 'Otros';
+            txt = String(txt).trim();
+            if (txt === '' || txt.toUpperCase() === 'N/A' || txt === '-') return 'Otros';
+            let nb = txt.toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\uFFFD/g, "O").trim();
             
-            if(nb.includes("NACION") || nb.includes("BNA")) return "Banco Nación";
-            if(nb.includes("PROVINCIA") || nb.includes("BAPRO")) return "Banco Provincia";
-            if(nb.includes("MACRO")) return "Banco Macro";
-            if(nb.includes("SANTANDER")) return "Santander";
-            if(nb.includes("GALICIA")) return "Galicia";
-            if(nb.includes("FRANCES") || nb.includes("BBVA")) return "BBVA";
-            if(nb.includes("PATAGONIA")) return "Banco Patagonia";
-            if(nb.includes("CREDICOOP")) return "Credicoop";
-            if(nb.includes("ICBC")) return "ICBC";
-            if(nb.includes("SUPERVIELLE")) return "Supervielle";
-            if(nb.includes("COLUMBIA")) return "Columbia";
-            if(nb.includes("MERCADO") && nb.includes("PAGO")) return "Mercado Pago";
+            if (nb.includes("CORDOBA")) return "Banco de Córdoba";
+            if (nb.includes("BUENOS AIRES") && nb.includes("CIUDAD")) return "Banco Ciudad";
+            if (nb.includes("CIUDAD")) return "Banco Ciudad";
+            if (nb.includes("PROVINCIA") || nb.includes("BAPRO")) return "Banco Provincia";
+            if (nb.includes("NACION") || nb.includes("BNA")) return "Banco Nación";
+            if (nb.includes("MACRO")) return "Banco Macro";
+            if (nb.includes("SANTANDER")) return "Santander";
+            if (nb.includes("GALICIA")) return "Galicia";
+            if (nb.includes("FRANCES") || nb.includes("BBVA")) return "BBVA";
+            if (nb.includes("PATAGONIA")) return "Banco Patagonia";
+            if (nb.includes("CREDICOOP")) return "Credicoop";
+            if (nb.includes("ICBC")) return "ICBC";
+            if (nb.includes("SUPERVIELLE")) return "Supervielle";
+            if (nb.includes("COLUMBIA")) return "Columbia";
+            if (nb.includes("NARANJAX") || nb.includes("NARANJA X")) return "Naranja X";
+            if (nb.includes("NARANJA")) return "Naranja";
+            if (nb.includes("CORRIENTES")) return "Banco de Corrientes";
+            if (nb.includes("SANTIAGO DEL ESTERO")) return "Banco Santiago del Estero";
+            if (nb.includes("CHACO")) return "Banco del Chaco";
+            if (nb.includes("SANTA FE")) return "Banco Santa Fe";
+            if (nb.includes("ENTRE RIOS")) return "Banco Entre Ríos";
+            if (nb.includes("SAN JUAN")) return "Banco San Juan";
+            if (nb.includes("FORMOSA")) return "Banco de Formosa";
+            if (nb.includes("BRUBANK")) return "Brubank";
+            if (nb.includes("INDUSTRIAL")) return "Banco Industrial";
+            if (nb.includes("PIANO")) return "Banco Piano";
+            if (nb.includes("HIPOTECARIO")) return "Banco Hipotecario";
+            if (nb.includes("COMAFI")) return "Banco Comafi";
+            if (nb.includes("ROSARIO")) return "Banco Municipal Rosario";
+            if (nb.includes("COINAG")) return "Banco Coinag";
+            if (nb.includes("VISA")) return "Visa Crédito";
+            if (nb.includes("MASTERCARD")) return "Mastercard";
+            if (nb.includes("MERCADO") && nb.includes("PAGO")) return "Mercado Pago";
             
-            return txt.charAt(0).toUpperCase() + txt.slice(1).toLowerCase();
+            let limpio = txt.replace(/\b(SA|SAU|CL)\b/gi, '').replace(/\s+/g, ' ').trim();
+            return limpio ? limpio.charAt(0).toUpperCase() + limpio.slice(1).toLowerCase() : 'Otros';
         }
 
         function renderizarGraficos() {
@@ -933,22 +970,34 @@
                 options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } } }
             });
 
-            // Bancos Pie
+            // Bancos Pie (todos los bancos ordenados de mayor a menor, sin agrupar)
             if (chartInstBancos) chartInstBancos.destroy();
-            let lBco = Object.keys(mapBancos), dBco = Object.values(mapBancos);
-            const paletaColores = ['#3498db', '#e74c3c', '#f1c40f', '#2ecc71', '#9b59b6', '#e67e22', '#1abc9c', '#34495e', '#006779', '#A42A68', '#f39c12', '#d35400'];
+            let bcoEntries = Object.entries(mapBancos).sort((a, b) => b[1] - a[1]);
+            let lBco = bcoEntries.map(e => e[0]), dBco = bcoEntries.map(e => e[1]);
+            const paletaColores = [
+                '#006779', '#A42A68', '#3498db', '#2ecc71', '#f39c12', '#9b59b6',
+                '#1abc9c', '#e74c3c', '#34495e', '#e67e22', '#16a085', '#2980b9',
+                '#8e44ad', '#d35400', '#27ae60', '#c0392b', '#1f618d', '#d4ac0d',
+                '#117864', '#7d3c98', '#2e86c1', '#28b463', '#ca6f1e', '#5d6d7e',
+                '#ec7063', '#5dade2', '#58d68d', '#f5b041', '#af7ac5', '#48c9b0',
+                '#eb984e', '#85929e'
+            ];
+            let coloresBco = lBco.map((lbl, i) => lbl === 'Otros' ? '#94a3b8' : paletaColores[i % paletaColores.length]);
             chartInstBancos = new Chart(document.getElementById('chartBancos').getContext('2d'), {
                 type: 'pie',
-                data: { labels: lBco, datasets: [{ data: dBco, backgroundColor: paletaColores.slice(0, lBco.length), borderWidth: 2, borderColor: '#ffffff' }] },
+                data: { labels: lBco, datasets: [{ data: dBco, backgroundColor: coloresBco, borderWidth: 1.5, borderColor: '#ffffff' }] },
                 options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'right', labels: { boxWidth: 10, font: { size: 10 } } } } }
             });
 
-            // Beneficios Pie
+            // Beneficios Pie (ordenado de mayor a menor)
             if (chartInstBeneficios) chartInstBeneficios.destroy();
-            let lBen = Object.keys(mapBeneficios), dBen = Object.values(mapBeneficios);
+            let benEntries = Object.entries(mapBeneficios).sort((a, b) => b[1] - a[1]);
+            let lBen = benEntries.map(e => e[0]), dBen = benEntries.map(e => e[1]);
+            const paletaBen = ['#006779', '#2ecc71', '#f39c12', '#3498db', '#A42A68', '#9b59b6', '#1abc9c', '#e67e22', '#34495e'];
+            let coloresBen = lBen.map((lbl, i) => lbl === 'Otros' ? '#94a3b8' : paletaBen[i % paletaBen.length]);
             chartInstBeneficios = new Chart(document.getElementById('chartBeneficios').getContext('2d'), {
                 type: 'pie',
-                data: { labels: lBen, datasets: [{ data: dBen, backgroundColor: paletaColores.slice(0, lBen.length).reverse(), borderWidth: 2, borderColor: '#ffffff' }] },
+                data: { labels: lBen, datasets: [{ data: dBen, backgroundColor: coloresBen, borderWidth: 2, borderColor: '#ffffff' }] },
                 options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'right', labels: { boxWidth: 10, font: { size: 10 } } } } }
             });
         }

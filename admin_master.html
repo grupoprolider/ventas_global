@@ -1956,11 +1956,24 @@
                         let estKey = getKey(["estado", "status"]);
                         let estadoStr = estKey ? String(row[estKey]).toLowerCase() : "";
 
-                        let benKey = getKey(["beneficio", "plan", "producto"]);
-                        let beneficio = benKey ? row[benKey] : "";
+                        let benKey = getKey(["beneficio", "beneficios", "grupo", "grupos", "plan", "producto", "empleo", "ocupacion", "ocupación"]);
+                        let beneficio = benKey ? String(row[benKey] || "").trim() : "";
 
-                        let entKey = getKey(["entidad", "banco", "medio de pago", "tarjeta"]);
-                        let entidad = entKey ? row[entKey] : "N/A";
+                        let entKey = getKey(["entidad", "entidades", "banco", "bancos", "medio de pago", "tarjeta"]);
+                        let entidad = entKey ? String(row[entKey] || "").trim() : "N/A";
+                        if (!entidad) entidad = "N/A";
+
+                        // Control de sanidad: evitar que columnas corridas guarden un banco en "beneficio"
+                        if (beneficio && (entidad === "N/A" || !entKey)) {
+                            let benUpper = beneficio.toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+                            let pareceBanco = /\b(SA|SAU|CL)\b/.test(benUpper) || benUpper === "NACION" ||
+                                ["BANCO", "SANTANDER", "MACRO", "GALICIA", "BBVA", "FRANCES", "PATAGONIA", "CREDICOOP", "ICBC", "SUPERVIELLE", "COLUMBIA", "NARANJA", "BRUBANK", "HIPOTECARIO", "INDUSTRIAL", "PIANO", "COMAFI", "VISA", "MASTERCARD", "CORRIENTES", "CHACO", "SANTIAGO DEL ESTERO", "SANTA FE", "ENTRE RIOS", "SAN JUAN", "FORMOSA"].some(k => benUpper.includes(k));
+                            if (pareceBanco) {
+                                msjs.push("Fila " + (i+2) + " (ID " + (nroSol || '?') + "): ⚠️ Detectado banco ('" + beneficio + "') en columna Beneficio y Entidad vacía. Revisá las columnas del Excel.");
+                                errores++;
+                                continue;
+                            }
+                        }
                         
                         if(!nroSol) {
                             msjs.push("Fila " + (i+2) + ": Ignorada (falta ID de Solicitud).");
