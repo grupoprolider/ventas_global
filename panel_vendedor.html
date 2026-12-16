@@ -611,10 +611,19 @@
             let fechaInicio = new Date(yearInicio, monthInicio, 16);
             let fechaFin = new Date(yearInicio, monthInicio + 1, 15);
             
+            function normalizarFechaFeriado(str) {
+                if (!str) return '';
+                str = String(str).trim();
+                let m1 = str.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+                if (m1) return `${m1[3]}-${m1[2].padStart(2, '0')}-${m1[1].padStart(2, '0')}`;
+                let m2 = str.match(/^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})$/);
+                if (m2) return `${m2[1]}-${m2[2].padStart(2, '0')}-${m2[3].padStart(2, '0')}`;
+                return str;
+            }
             let feriadosArr = [];
             try {
                 const { data: fers, error } = await clienteSupabase.from('opciones_feriados').select('*');
-                if (!error && fers) { feriadosArr = fers.map(f => f.nombre); }
+                if (!error && fers) { feriadosArr = fers.map(f => normalizarFechaFeriado(f.nombre)); }
             } catch (e) { console.error(e); }
             
             let totales = 0;
@@ -623,7 +632,7 @@
             for (let d = new Date(fechaInicio); d <= fechaFin; d.setDate(d.getDate() + 1)) {
                 let day = d.getDay();
                 if (day !== 0 && day !== 6) {
-                    let dStr = d.toISOString().split('T')[0];
+                    let dStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
                     if (!feriadosArr.includes(dStr)) {
                         totales++;
                         if (d <= hoy) transcurridos++;
@@ -638,10 +647,19 @@
             window.location.href = 'ranking_entrevistas.html?id=' + encodeURIComponent(idSeguroURL) + '&from=vendedor';
         }
 
+        function obtenerCampanaDeFecha(fechaBase) {
+            const d = fechaBase ? new Date(fechaBase) : new Date();
+            const meses = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
+            let m = d.getDate() >= 16 ? d.getMonth() + 1 : d.getMonth();
+            let y = d.getFullYear();
+            if (m > 11) { m = 0; y++; }
+            return `Campaña ${meses[m]} ${y}`;
+        }
+
         function abrirRanking() {
             const hoy = new Date();
             const meses = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
-            const campanaStr = `Campaña ${meses[hoy.getDate() >= 16 ? hoy.getMonth() + 1 : hoy.getMonth()]} ${hoy.getFullYear()}`;
+            const campanaStr = obtenerCampanaDeFecha(hoy);
             document.getElementById('iframeRanking').src = 'ranking_vendedores.html?rol=vendedor&v=' + Date.now() + '&campana=' + encodeURIComponent(campanaStr);
             document.getElementById('modalRanking').style.display = 'flex';
         }
@@ -772,7 +790,7 @@
                 vendedorActual = p;
 
                 const hoy = new Date();
-                const campanaStr = `Campaña ${["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"][hoy.getDate() >= 16 ? hoy.getMonth() + 1 : hoy.getMonth()]} ${hoy.getFullYear()}`;
+                const campanaStr = obtenerCampanaDeFecha(hoy);
 
                 if (localStorage.getItem('metaFijada_' + vendedorActual.id + '_' + campanaStr) === 'true') {
                     const blockMeta = document.getElementById('blockMisMetas');
@@ -944,7 +962,7 @@
 
             if (!error) {
                 const hoy = new Date();
-                const campanaStr = `Campaña ${["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"][hoy.getDate() >= 16 ? hoy.getMonth() + 1 : hoy.getMonth()]} ${hoy.getFullYear()}`;
+                const campanaStr = obtenerCampanaDeFecha(hoy);
                 await clienteSupabase.from('historial_objetivos').upsert({
                     vendedor_id: vendedorActual.id,
                     campana: campanaStr,
@@ -957,7 +975,7 @@
             } else {
                 alert("¡Excelente! Meta personal fijada de forma permanente. ¡A romperla esta campaña!");
                 const hoy = new Date();
-                const campanaStr = `Campaña ${["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"][hoy.getDate() >= 16 ? hoy.getMonth() + 1 : hoy.getMonth()]} ${hoy.getFullYear()}`;
+                const campanaStr = obtenerCampanaDeFecha(hoy);
                 localStorage.setItem('metaFijada_' + vendedorActual.id + '_' + campanaStr, 'true');
                 document.getElementById('blockMisMetas').innerHTML = `<div style="text-align:center; padding:10px; color:#27ae60; font-weight:bold;"><i class="fa-solid fa-check-circle"></i> Meta de la campaña fijada con éxito. ¡Éxitos!</div>`;
                 cargarDatosVendedor(idSeguroURL);
@@ -968,7 +986,7 @@
             const esRetro = document.getElementById('checkRetroactivo') && document.getElementById('checkRetroactivo').checked;
             const hoy = new Date();
             if (esRetro) hoy.setDate(hoy.getDate() - 1);
-            const campanaStr = `Campaña ${["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"][hoy.getDate() >= 16 ? hoy.getMonth() + 1 : hoy.getMonth()]} ${hoy.getFullYear()}`;
+            const campanaStr = obtenerCampanaDeFecha(hoy);
             
             const prospectosElements = document.querySelectorAll('.prospecto-item');
             let arrayProspectos = [];
