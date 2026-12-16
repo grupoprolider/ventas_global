@@ -502,6 +502,7 @@
                 
                 const params = new URLSearchParams(window.location.search);
                 const queryAgencia = params.get('agencia_id');
+                const returnId = params.get('return_id');
                 const btnVolver = document.querySelector('.btn-volver');
                 
                 const selSuc = document.getElementById('selSucursal');
@@ -513,8 +514,7 @@
                         document.querySelector('.btn-import').style.display = 'none';
                         
                         btnVolver.innerHTML = '<i class="fa-solid fa-arrow-left"></i> Volver a mi Panel';
-                        // Como supervisor y coordinador son lo mismo en la jerarquia, los mandamos al panel_supervisor que es la interfaz correcta
-                        btnVolver.href = 'panel_supervisor.html?id=' + ag.supervisor_id;
+                        btnVolver.href = 'panel_supervisor.html?id=' + encodeURIComponent(returnId || ag.supervisor_id);
                     }
                 } else {
                     selSuc.innerHTML += dbData.agencias.map(a => `<option value="${a.id}">${a.nombre}</option>`).join('');

@@ -383,7 +383,17 @@
                 const { data: equipos } = await clienteSupabase.from('equipos').select('id, nombre, agencia_id');
                 const { data: agencias } = await clienteSupabase.from('agencias').select('id, nombre, color_hex');
                 
-                // Poblar filtro de agencias si est vaco
+                // Poblar filtro de agencias si está vacío y aplicar agencia_id / return_id de la URL
+                const urlParamsSeg = new URLSearchParams(window.location.search);
+                const paramAgenciaId = urlParamsSeg.get('agencia_id');
+                const paramReturnId = urlParamsSeg.get('return_id');
+                if (paramReturnId) {
+                    const btnVolverSeg = document.querySelector('.btn-volver');
+                    if (btnVolverSeg) {
+                        btnVolverSeg.href = 'panel_supervisor.html?id=' + encodeURIComponent(paramReturnId);
+                        btnVolverSeg.innerHTML = '<i class="fa-solid fa-arrow-left"></i> Volver a mi Panel';
+                    }
+                }
                 let selectAgencia = document.getElementById('filtroAgencia');
                 if (selectAgencia && selectAgencia.options.length <= 1) {
                     agencias.forEach(a => {
@@ -392,6 +402,9 @@
                         opt.textContent = a.nombre;
                         selectAgencia.appendChild(opt);
                     });
+                    if (paramAgenciaId && agencias.some(a => a.id === paramAgenciaId)) {
+                        selectAgencia.value = paramAgenciaId;
+                    }
                 }
 
 

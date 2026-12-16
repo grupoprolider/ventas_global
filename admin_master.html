@@ -268,6 +268,7 @@
                 <div class="form-row">
                     <div><label>Nombre Agencia</label><input type="text" id="ag_nombre"></div>
                     <div><label>Líder de Sucursal</label><select id="ag_super"></select></div>
+                    <div><label>Líder Regional</label><select id="ag_regional"></select></div>
                     <div><label>Color Hex</label><input type="color" id="ag_color" value="#0a3a46"></div>
                     <button class="btn-add" onclick="crearAgencia()">Crear Agencia</button>
                 </div>
@@ -276,6 +277,7 @@
                         <tr>
                             <th>Agencia</th>
                             <th>Líder de Sucursal</th>
+                            <th>Líder Regional</th>
                             <th>Color</th>
                             <th>Acciones</th>
                         </tr>
@@ -324,6 +326,7 @@
                             <option value="Líder de Asesores">Líder de Asesores</option>
                             <option value="Líder de Equipos">Líder de Equipos</option>
                             <option value="Líder de Sucursal">Líder de Sucursal</option>
+                            <option value="Líder Regional">Líder Regional</option>
                             <option value="Gerente">Gerente Comercial</option>
                         </select>
                     </div>
@@ -743,7 +746,10 @@
                 const comboGente = optionVacia + listaGente.map(p => `<option value="${p.id}">${p.nombre}</option>`).join('');
                 const comboCoordinadores = optionVacia + listaGente.filter(p => p.rol === 'Líder de Equipos').map(p => `<option value="${p.id}">${p.nombre}</option>`).join('');
 
+                const comboRegionales = optionVacia + listaGente.filter(p => p.rol === 'Líder Regional').map(p => `<option value="${p.id}">${p.nombre}</option>`).join('');
                 document.getElementById('ag_super').innerHTML = comboGente;
+                const elAgReg = document.getElementById('ag_regional');
+                if (elAgReg) elAgReg.innerHTML = comboRegionales;
                 document.getElementById('eq_lider').innerHTML = comboGente;
                 document.getElementById('eq_coordinador').innerHTML = comboCoordinadores;
                 document.getElementById('obj_vendedor').innerHTML = comboGente;
@@ -769,17 +775,22 @@
 
         function cargarAgencias(listaAgs, listaGente) {
             const tbody = document.querySelector('#tabla_agencias tbody');
-            if (!listaAgs.length) return tbody.innerHTML = '<tr><td colspan="4" class="empty-state">No hay agencias creadas.</td></tr>';
-            const supervisores = listaGente.filter(p => p.rol === 'Líder de Sucursal');
-            tbody.innerHTML = listaAgs.map(a => `<tr><td>${a.nombre}</td><td><select onchange="updateAgencia('${a.id}', 'supervisor_id', this.value)"><option value="">Sin Líder de Sucursal</option>${supervisores.map(p => `<option value="${p.id}" ${p.id === a.supervisor_id ? 'selected' : ''}>${p.nombre}</option>`).join('')}</select></td><td><input type="color" value="${a.color_hex}" onchange="cambiarColorAgencia('${a.id}', this.value)" style="border:none; padding:0; width:30px; height:30px; cursor:pointer; background:transparent;" title="Clic para cambiar color"></td><td><button class="btn-edit" onclick="renombrar('agencias', '${a.id}', '${a.nombre}')">Renombrar</button><button class="btn-del" onclick="borrar('agencias', '${a.id}')">Eliminar</button></td></tr>`).join('');
+            if (!listaAgs.length) return tbody.innerHTML = '<tr><td colspan="5" class="empty-state">No hay agencias creadas.</td></tr>';
+            const supervisores = listaGente.filter(p => p.rol === 'Líder de Sucursal' || p.rol === 'Líder Regional');
+            const regionales = listaGente.filter(p => p.rol === 'Líder Regional');
+            tbody.innerHTML = listaAgs.map(a => `<tr><td>${a.nombre}</td><td><select onchange="updateAgencia('${a.id}', 'supervisor_id', this.value)"><option value="">Sin Líder de Sucursal</option>${supervisores.map(p => `<option value="${p.id}" ${p.id === a.supervisor_id ? 'selected' : ''}>${p.nombre}</option>`).join('')}</select></td><td><select onchange="updateAgencia('${a.id}', 'regional_id', this.value)"><option value="">Sin Líder Regional</option>${regionales.map(p => `<option value="${p.id}" ${p.id === a.regional_id ? 'selected' : ''}>${p.nombre}</option>`).join('')}</select></td><td><input type="color" value="${a.color_hex}" onchange="cambiarColorAgencia('${a.id}', this.value)" style="border:none; padding:0; width:30px; height:30px; cursor:pointer; background:transparent;" title="Clic para cambiar color"></td><td><button class="btn-edit" onclick="renombrar('agencias', '${a.id}', '${a.nombre}')">Renombrar</button><button class="btn-del" onclick="borrar('agencias', '${a.id}')">Eliminar</button></td></tr>`).join('');
         }
 
         async function crearAgencia() {
             const n = document.getElementById('ag_nombre').value.trim();
             const s = document.getElementById('ag_super').value;
+            const rEl = document.getElementById('ag_regional');
+            const r = rEl ? rEl.value : "";
             const c = document.getElementById('ag_color').value;
             if (!n) return alert("Ingresá un nombre para la agencia");
-            const { error } = await clienteSupabase.from('agencias').insert([{ nombre: n, supervisor_id: s === "" ? null : s, color_hex: c }]);
+            const payload = { nombre: n, supervisor_id: s === "" ? null : s, color_hex: c };
+            if (r !== "") payload.regional_id = r;
+            const { error } = await clienteSupabase.from('agencias').insert([payload]);
             if (error) alert("Error: " + error.message); else { document.getElementById('ag_nombre').value = ''; refrescarDatos(); }
         }
 
@@ -919,7 +930,7 @@
             tbody.innerHTML = perfiles.map(p => `<tr>
                 <td>${p.nombre}</td>
                 <td><select onchange="updatePerfil('${p.id}', 'equipo_id', this.value)"><option value="">Sin Equipo</option>${equipos.map(e => `<option value="${e.id}" ${e.id === p.equipo_id ? 'selected' : ''}>${e.nombre}</option>`).join('')}</select></td>
-                <td><select onchange="updatePerfil('${p.id}', 'rol', this.value)"><option value="Vendedor" ${p.rol === 'Vendedor' ? 'selected' : ''}>Vendedor</option><option value="Líder de Asesores" ${p.rol === 'Líder de Asesores' ? 'selected' : ''}>Líder de Asesores</option><option value="Líder de Equipos" ${p.rol === 'Líder de Equipos' ? 'selected' : ''}>Líder de Equipos</option><option value="Líder de Sucursal" ${p.rol === 'Líder de Sucursal' ? 'selected' : ''}>Líder de Sucursal</option></select></td>
+                <td><select onchange="updatePerfil('${p.id}', 'rol', this.value)"><option value="Vendedor" ${p.rol === 'Vendedor' ? 'selected' : ''}>Vendedor</option><option value="Líder de Asesores" ${p.rol === 'Líder de Asesores' ? 'selected' : ''}>Líder de Asesores</option><option value="Líder de Equipos" ${p.rol === 'Líder de Equipos' ? 'selected' : ''}>Líder de Equipos</option><option value="Líder de Sucursal" ${p.rol === 'Líder de Sucursal' ? 'selected' : ''}>Líder de Sucursal</option><option value="Líder Regional" ${p.rol === 'Líder Regional' ? 'selected' : ''}>Líder Regional</option></select></td>
                 <td><select onchange="updatePerfil('${p.id}', 'categoria', this.value)"><option value="Senior" ${p.categoria === 'Senior' ? 'selected' : ''}>Senior</option><option value="Junior" ${p.categoria === 'Junior' ? 'selected' : ''}>Junior</option></select></td>
                 <td><input type="date" value="${p.fecha_alta ? p.fecha_alta.split('T')[0] : ''}" onchange="updatePerfil('${p.id}', 'fecha_alta', this.value)" style="padding: 4px 6px; font-size: 11px; border-radius: 4px; border: 1px solid #3d4f61; background: #111a24; color: #fff; color-scheme: dark; width: 115px;" title="Fecha de Alta"></td>
                 <td><input type="date" value="${p.fecha_baja ? p.fecha_baja.split('T')[0] : ''}" onchange="updatePerfil('${p.id}', 'fecha_baja', this.value)" style="padding: 4px 6px; font-size: 11px; border-radius: 4px; border: 1px solid #3d4f61; background: #111a24; color: #fff; color-scheme: dark; width: 115px;" title="Fecha de Baja"></td>

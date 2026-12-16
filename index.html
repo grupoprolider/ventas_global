@@ -330,7 +330,7 @@
                     const rol = (data.rol || '').toLowerCase();
                     if (rol === 'lider' || rol === 'líder' || rol === 'líder de asesores' || rol === 'lider de asesores') {
                         window.location.href = `panel_lider.html?id=${idVendedor}`;
-                    } else if (rol === 'líder de sucursal') {
+                    } else if (rol === 'líder de sucursal' || rol === 'lider de sucursal' || rol === 'líder regional' || rol === 'lider regional') {
                         window.location.href = `panel_supervisor.html?id=${idVendedor}`;
                     } else if (rol === 'líder de equipos') {
                         window.location.href = `panel_coordinador.html?id=${idVendedor}`;

@@ -367,7 +367,7 @@
             <a href="index.html" class="btn-logout"><i class="fa-solid fa-right-from-bracket"></i> Salir</a>
             <img src="LOGO-gpl.png" alt="GPL" style="max-width: 140px; margin-bottom: 10px;">
             <br>
-            <span class="badge-rol" style="margin-bottom: 5px;"><i class="fa-solid fa-building-user"></i> Panel de Líder de Sucursal</span>
+            <span id="badgeRolPanel" class="badge-rol" style="margin-bottom: 5px;"><i class="fa-solid fa-building-user"></i> Panel de Líder de Sucursal</span>
             <h2 id="txtNombreSupervisor" style="padding: 0; font-size: 20px;">Cargando...</h2>
             <div id="txtNombreAgencia" style="background: var(--gpl-dorado); color: white; padding: 4px 15px; border-radius: 20px; font-size: 11px; font-weight: 900; text-transform: uppercase; display: inline-block; margin-top: 8px; letter-spacing: 0.5px;">Sincronizando información...</div>
         </div>
@@ -433,7 +433,7 @@
         </div>
 
         <!-- MÓDULO DE GESTIÓN DE SUCURSAL -->
-        <div class="card-equipos" style="margin-top: 20px; border-top: 4px solid var(--gpl-petroleo);">
+        <div id="moduloGestionSucursal" class="card-equipos" style="margin-top: 20px; border-top: 4px solid var(--gpl-petroleo);">
             <h3><i class="fa-solid fa-users-gear"></i> Gestión de Sucursal</h3>
             
             <div style="padding: 10px; background: #f9f9f9; border-radius: 8px; margin-bottom: 15px;">
@@ -504,7 +504,7 @@
             <button class="btn-accion btn-ver-ranking" onclick="abrirRanking()">
                 <i class="fa-solid fa-trophy"></i> Ver Ranking Nacional
             </button>
-            <button class="btn-accion btn-ver-tablero" onclick="window.location.href='seguimiento.html'" style="background: linear-gradient(45deg, #006779, #004d5a); color: white; box-shadow: 0 4px 15px rgba(0,103,121,0.4);">
+            <button class="btn-accion btn-ver-tablero" onclick="abrirTableroSeguimiento()" style="background: linear-gradient(45deg, #006779, #004d5a); color: white; box-shadow: 0 4px 15px rgba(0,103,121,0.4);">
                 <i class="fa-solid fa-table-list"></i> Ver Tablero de Seguimiento
             </button>
             
@@ -592,7 +592,15 @@
         }
 
         function abrirListadoEntrevistas() {
-            window.location.href = 'ranking_entrevistas.html?id=' + encodeURIComponent(idSeguroURL) + '&from=supervisor';
+            let url = 'ranking_entrevistas.html?id=' + encodeURIComponent(idSeguroURL) + '&from=supervisor';
+            if (globalAgenciaId) url += '&agencia_id=' + encodeURIComponent(globalAgenciaId);
+            window.location.href = url;
+        }
+
+        function abrirTableroSeguimiento() {
+            let url = 'seguimiento.html?return_id=' + encodeURIComponent(idSeguroURL);
+            if (globalAgenciaId) url += '&agencia_id=' + encodeURIComponent(globalAgenciaId);
+            window.location.href = url;
         }
 
         function abrirRanking() {
@@ -662,7 +670,7 @@
 
         function abrirRendimiento() {
             if(globalAgenciaId) {
-                window.location.href = 'rendimiento_semestral.html?agencia_id=' + globalAgenciaId;
+                window.location.href = 'rendimiento_semestral.html?agencia_id=' + encodeURIComponent(globalAgenciaId) + '&return_id=' + encodeURIComponent(idSeguroURL);
             }
         }
 
@@ -679,13 +687,41 @@
                 
                 document.getElementById('txtNombreSupervisor').textContent = perfilSupervisor.nombre;
 
-                // 2. Buscar las agencias que supervisa este usuario
-                const { data: agencias, error: errAgencia } = await clienteSupabase.from('agencias').select('*').eq('supervisor_id', idSupervisor);
+                // 2. Buscar las agencias donde es Líder de Sucursal O Líder Regional
+                let agencias = null;
+                let errAgencia = null;
+                const resOr = await clienteSupabase.from('agencias').select('*').or(`supervisor_id.eq.${idSupervisor},regional_id.eq.${idSupervisor}`);
+                if (resOr.error) {
+                    // Fallback si aún no se creó la columna regional_id en Supabase
+                    const resFallback = await clienteSupabase.from('agencias').select('*').eq('supervisor_id', idSupervisor);
+                    agencias = resFallback.data;
+                    errAgencia = resFallback.error;
+                } else {
+                    agencias = resOr.data;
+                }
                 
                 if (errAgencia || !agencias || agencias.length === 0) {
                     document.getElementById('txtNombreAgencia').textContent = "No tienes una agencia asignada a tu cargo.";
                     document.getElementById('listaEquipos').innerHTML = `<li><div class="empty-state">No hay equipos para mostrar.</div></li>`;
+                    const modGest = document.getElementById('moduloGestionSucursal');
+                    if (modGest) modGest.style.display = 'none';
                     return;
+                }
+
+                // Ordenar: primero las sucursales que lidera directamente, luego las regionales alfabéticamente
+                agencias.sort((a, b) => {
+                    const aDirect = a.supervisor_id === idSupervisor ? 0 : 1;
+                    const bDirect = b.supervisor_id === idSupervisor ? 0 : 1;
+                    if (aDirect !== bDirect) return aDirect - bDirect;
+                    return (a.nombre || '').localeCompare(b.nombre || '');
+                });
+
+                const esRolRegional = ((perfilSupervisor.rol || '').toLowerCase().includes('regional')) || agencias.some(a => a.regional_id === idSupervisor);
+                const badgeRol = document.getElementById('badgeRolPanel');
+                if (badgeRol) {
+                    badgeRol.innerHTML = esRolRegional
+                        ? '<i class="fa-solid fa-earth-americas"></i> Panel de Líder Regional'
+                        : '<i class="fa-solid fa-building-user"></i> Panel de Líder de Sucursal';
                 }
                 
                 globalAgencias = agencias;
@@ -764,12 +800,21 @@
                 // Mostrar selector si hay multiples agencias
                 if (globalAgencias.length > 1) {
                     const sel = document.getElementById('selectAgencia');
-                    sel.innerHTML = globalAgencias.map(a => `<option value="${a.id}">${a.nombre}</option>`).join('');
+                    const prevVal = sel.value;
+                    sel.innerHTML = globalAgencias.map(a => {
+                        const etiqueta = a.supervisor_id === idSupervisor ? a.nombre + ' (Mi Sucursal)' : a.nombre + ' (Regional)';
+                        return `<option value="${a.id}">${etiqueta}</option>`;
+                    }).join('');
+                    if (prevVal && globalAgencias.some(a => a.id === prevVal)) sel.value = prevVal;
                     document.getElementById('selectorAgenciasContainer').style.display = 'block';
                 }
 
-                // Renderizar la primera agencia por defecto
-                renderizarAgencia(globalAgencias[0].id);
+                // Renderizar la agencia seleccionada (o la primera por defecto)
+                const selInit = document.getElementById('selectAgencia');
+                const idInicial = (selInit && selInit.value && globalAgencias.some(a => a.id === selInit.value))
+                    ? selInit.value
+                    : globalAgencias[0].id;
+                renderizarAgencia(idInicial);
 
             } catch (error) {
                 console.error("Error al cargar datos del supervisor:", error);
@@ -786,7 +831,19 @@
             const agencia = globalAgencias.find(a => a.id === idAgencia);
             if (!agencia) return;
 
-            document.getElementById('txtNombreAgencia').textContent = `Agencia: ${agencia.nombre}`;
+            // Sincronizar la agencia activa para todos los botones de informes
+            globalAgenciaId = agencia.id;
+
+            // Solo el Líder de Sucursal directo puede dar altas/bajas/auditorías locales
+            const esLiderDirecto = agencia.supervisor_id === idSeguroURL;
+            const modGestion = document.getElementById('moduloGestionSucursal');
+            if (modGestion) {
+                modGestion.style.display = esLiderDirecto ? 'block' : 'none';
+            }
+
+            document.getElementById('txtNombreAgencia').textContent = esLiderDirecto
+                ? `Sucursal: ${agencia.nombre}`
+                : `Sucursal: ${agencia.nombre} • Vista Regional`;
             if (agencia.color_hex) {
                 document.querySelector('.card-perfil').style.borderLeftColor = agencia.color_hex;
             } else {
@@ -945,8 +1002,10 @@
                 `;
             }).join('');
 
-            // Llamar a cargar modulo de gestión
-            cargarModuloGestion(equiposAgencia, integrantesAgencia, ventasAgencia);
+            // Llamar a cargar modulo de gestión solo si es Líder de Sucursal directo
+            if (esLiderDirecto) {
+                cargarModuloGestion(equiposAgencia, integrantesAgencia, ventasAgencia);
+            }
         }
 
         // FUNCIONES DE GESTIÓN DE SUCURSAL

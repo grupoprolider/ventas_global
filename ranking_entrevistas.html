@@ -1296,7 +1296,7 @@
         async function cargarCatalogos() {
             try {
                 const [resAgencias, resEquipos, resPerfiles] = await Promise.all([
-                    clienteSupabase.from('agencias').select('id, nombre, supervisor_id').order('nombre'),
+                    clienteSupabase.from('agencias').select('*').order('nombre'),
                     clienteSupabase.from('equipos').select('id, nombre, agencia_id, lider_id').order('nombre'),
                     clienteSupabase.from('perfiles').select('id, nombre, equipo_id, rol, pin_acceso').order('nombre')
                 ]);
@@ -1412,12 +1412,23 @@
             const equipo = globalEquipos.find(e => e.id === perfil.equipo_id);
             if (equipo) agenciaId = equipo.agencia_id;
 
-            // Determinar si es Líder de Sucursal (Supervisor de Agencia o rol sucursal)
-            const esSupervisorAgencia = globalAgencias.some(a => a.supervisor_id === perfil.id);
-            if (rolStr.includes('sucursal') || esSupervisorAgencia) {
+            // Determinar si es Líder Regional o Líder de Sucursal
+            const misAgencias = globalAgencias.filter(a => a.supervisor_id === perfil.id || a.regional_id === perfil.id);
+            const esRegional = rolStr.includes('regional') || globalAgencias.some(a => a.regional_id === perfil.id);
+            const esSupervisorAgencia = misAgencias.length > 0;
+            let agenciasPermitidas = misAgencias.map(a => a.id);
+
+            const urlParams = new URLSearchParams(window.location.search);
+            const urlAgenciaId = urlParams.get('agencia_id');
+
+            if (rolStr.includes('regional') || rolStr.includes('sucursal') || esSupervisorAgencia) {
                 rolTipo = 'LIDER_SUCURSAL';
-                const ag = globalAgencias.find(a => a.supervisor_id === perfil.id || a.id === agenciaId);
-                if (ag) agenciaId = ag.id;
+                if (urlAgenciaId && agenciasPermitidas.includes(urlAgenciaId)) {
+                    agenciaId = urlAgenciaId;
+                } else if (misAgencias.length > 0) {
+                    const agDirecta = misAgencias.find(a => a.supervisor_id === perfil.id);
+                    agenciaId = agDirecta ? agDirecta.id : misAgencias[0].id;
+                }
             } else if (rolStr.includes('geren')) {
                 rolTipo = 'GERENTE';
             } else if (rolStr.includes('lider') || rolStr.includes('líder') || rolStr.includes('coordinador') || globalEquipos.some(e => e.lider_id === perfil.id)) {
@@ -1431,8 +1442,10 @@
                 nombre: perfil.nombre,
                 rol: perfil.rol || 'Vendedor',
                 rolTipo: rolTipo,
+                esRegional: esRegional,
                 equipo_id: perfil.equipo_id,
-                agencia_id: agenciaId
+                agencia_id: agenciaId,
+                agencias_permitidas: agenciasPermitidas
             });
         }
 
@@ -1461,6 +1474,11 @@
             if (!selSuc || !selEq || !inputBusq) return;
 
             if (usuarioActual.rolTipo === 'LIDER_SUCURSAL') {
+                const permitidas = usuarioActual.agencias_permitidas || [];
+                if (permitidas.length > 1) {
+                    const agsProp = globalAgencias.filter(a => permitidas.includes(a.id));
+                    selSuc.innerHTML = agsProp.map(a => `<option value="${a.id}">${a.nombre}</option>`).join('');
+                }
                 if (usuarioActual.agencia_id) {
                     selSuc.value = usuarioActual.agencia_id;
                     poblarSelectEquipos(usuarioActual.agencia_id);
@@ -1556,7 +1574,7 @@
 
                 let etiquetaRol = 'Vendedor';
                 if (usuarioActual.rolTipo === 'GERENTE') etiquetaRol = 'Gerencia Comercial';
-                else if (usuarioActual.rolTipo === 'LIDER_SUCURSAL') etiquetaRol = 'Líder de Sucursal';
+                else if (usuarioActual.rolTipo === 'LIDER_SUCURSAL') etiquetaRol = usuarioActual.esRegional ? 'Líder Regional' : 'Líder de Sucursal';
                 else if (usuarioActual.rolTipo === 'LIDER_EQUIPO') etiquetaRol = 'Líder de Equipo';
 
                 // Chip con identificación y botón para salir a modo público ("volver a nadie en particular")
@@ -1875,21 +1893,24 @@
                     banner.innerHTML = '<b>Vista Líder de Equipo:</b> Mostrando las entrevistas de hoy de tu equipo (<b>' + eqNom + '</b>). Podés buscar vendedores dentro de tu equipo.';
 
                 } else if (usuarioActual.rolTipo === 'LIDER_SUCURSAL') {
-                    // Líder de Sucursal: entrevistas de hoy de su sucursal, con filtro por equipo habilitado
-                    if (usuarioActual.agencia_id) {
-                        selSuc.value = usuarioActual.agencia_id;
-                        poblarSelectEquipos(usuarioActual.agencia_id);
+                    // Líder de Sucursal o Regional: ve su sucursal (o cambia entre sus sucursales asignadas)
+                    const permitidas = usuarioActual.agencias_permitidas || [];
+                    const sucActiva = (permitidas.length > 1 && permitidas.includes(selSuc.value)) ? selSuc.value : usuarioActual.agencia_id;
+                    if (sucActiva) {
+                        selSuc.value = sucActiva;
+                        poblarSelectEquipos(sucActiva);
                     }
-                    selSuc.disabled = true;
-                    selEq.disabled = false; // "podriamos dejarle un filtro por equipo"
+                    selSuc.disabled = permitidas.length <= 1;
+                    selEq.disabled = false;
                     inputBusq.disabled = false;
 
-                    const agObj = globalAgencias.find(a => a.id === usuarioActual.agencia_id);
+                    const agObj = globalAgencias.find(a => a.id === sucActiva);
                     const agNom = agObj ? agObj.nombre : 'Tu Sucursal';
+                    const tituloRol = usuarioActual.esRegional ? 'Vista Líder Regional' : 'Vista Líder de Sucursal';
 
                     tituloRanking.textContent = 'Listado Diario - Sucursal ' + agNom;
-                    subRanking.textContent = 'Actividad de hoy de tu sucursal | Podés filtrar por equipo | Meta: 5 entrevistas';
-                    banner.innerHTML = '<b>Vista Líder de Sucursal:</b> Mostrando las entrevistas del día de tu sucursal (<b>' + agNom + '</b>). Podés filtrar por equipo dentro de tu sucursal. Tenés habilitada la descarga en GIF.';
+                    subRanking.textContent = 'Actividad de hoy de la sucursal | Podés filtrar por equipo | Meta: 5 entrevistas';
+                    banner.innerHTML = '<b>' + tituloRol + ':</b> Mostrando las entrevistas del día de <b>' + agNom + '</b>. Podés filtrar por equipo' + (permitidas.length > 1 ? ' o cambiar entre tus sucursales asignadas' : '') + '. Tenés habilitada la descarga en GIF.';
 
                 } else if (usuarioActual.rolTipo === 'GERENTE') {
                     // Gerente: control general diario
@@ -2014,8 +2035,13 @@
                     // Líder de Equipo solo ve a su equipo y a sí mismo
                     if (p.equipo_id !== usuarioActual.equipo_id && p.id !== usuarioActual.id) return;
                 } else if (usuarioActual.rolTipo === 'LIDER_SUCURSAL') {
-                    // Líder de Sucursal solo ve su sucursal
-                    if (!ag || ag.id !== usuarioActual.agencia_id) return;
+                    // Líder de Sucursal / Regional solo ve sus sucursales asignadas
+                    const permitidas = usuarioActual.agencias_permitidas || [];
+                    if (permitidas.length > 0) {
+                        if (!ag || !permitidas.includes(ag.id)) return;
+                    } else if (!ag || ag.id !== usuarioActual.agencia_id) {
+                        return;
+                    }
                 }
 
                 // Filtros de controles UI:
