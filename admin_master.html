@@ -382,7 +382,7 @@
             <div class="card-admin">
                 <h3>Objetivos de Campaña (Individual)</h3>
                 <div class="form-row">
-                    <div><label>Vendedor/a</label><select id="obj_vendedor"></select></div>
+                    <div><label>Vendedor/a</label><select id="obj_vendedor" onchange="cargarMetaActualVendedor()"></select></div>
                     <div><label>Meta Ventas</label><input type="number" id="obj_vts"></div>
                     <div style="display:none;"><label>Meta Importe ($)</label><input type="number" id="obj_monto"></div>
                     <button class="btn-save" onclick="guardarMetas()">Actualizar</button>
@@ -391,9 +391,10 @@
             
             <div class="card-admin" style="margin-top: 20px; border-left: 5px solid #e74c3c;">
                 <h3><i class="fa-solid fa-rotate"></i> Reinicio Masivo de Objetivos (Nueva Campaña)</h3>
-                <p style="font-size: 13px; color: #a0aec0;">Utilizá esta opción al inicio de una nueva campaña para resetear los objetivos de <b>todos los asesores</b> al valor por defecto. Al reiniciar, automáticamente se congela la foto de la campaña saliente para blindar sus rankings históricos.</p>
-                <div class="form-row" style="align-items: flex-end;">
-                    <div><label>Meta por Defecto (Ventas)</label><input type="number" id="obj_default_vts" value="18" style="width: 150px; font-weight: bold; font-size: 16px; text-align: center;"></div>
+                <p style="font-size: 13px; color: #a0aec0;">Utilizá esta opción al inicio de una nueva campaña para resetear los objetivos de <b>todos los asesores activos</b> según su categoría (<b>Senior</b> y <b>Junior</b>). Al reiniciar, automáticamente se congela la foto de la campaña saliente para blindar sus rankings históricos.</p>
+                <div class="form-row" style="align-items: flex-end; flex-wrap: wrap;">
+                    <div><label>Meta Senior (Ventas)</label><input type="number" id="obj_default_senior" value="10" style="width: 150px; font-weight: bold; font-size: 16px; text-align: center;"></div>
+                    <div><label>Meta Junior (Ventas)</label><input type="number" id="obj_default_junior" value="7" style="width: 150px; font-weight: bold; font-size: 16px; text-align: center;"></div>
                     <button class="btn-save" style="background-color: #e74c3c;" onclick="reiniciarObjetivosMasivos()">Reiniciar Todos los Objetivos</button>
                 </div>
             </div>
@@ -814,23 +815,45 @@
             `).join('');
         }
 
-        async function reiniciarObjetivosMasivos() {
-            let metaBase = document.getElementById('obj_default_vts').value;
-            if (!metaBase || isNaN(metaBase) || metaBase <= 0) return alert("Por favor ingresá un valor de meta válido.");
-            
-            if (!confirm(`⚠️ ATENCIÓN: Esta acción va a resetear la meta de TODOS los vendedores a ${metaBase} ventas. \n¿Estás seguro de que querés iniciar los objetivos para esta nueva campaña?`)) return;
+        function cargarMetaActualVendedor() {
+            const id = document.getElementById('obj_vendedor').value;
+            const inputVts = document.getElementById('obj_vts');
+            if (!id || !window.datosGlobalesMaster) {
+                if (inputVts) inputVts.value = '';
+                return;
+            }
+            const p = window.datosGlobalesMaster.perfiles.find(x => x.id === id);
+            if (p && inputVts) inputVts.value = p.objetivo_campana ?? 0;
+        }
 
-            // Update perfiles activos a la metaBase
-            const { error: err1 } = await clienteSupabase.from('perfiles').update({ 
-                objetivo_campana: parseInt(metaBase)
-            }).not('nombre', 'ilike', '%(BAJA)%').not('nombre', 'ilike', '%(OCULTO)%');
+        async function reiniciarObjetivosMasivos() {
+            const metaSenior = parseInt(document.getElementById('obj_default_senior').value);
+            const metaJunior = parseInt(document.getElementById('obj_default_junior').value);
+            if (!metaSenior || isNaN(metaSenior) || metaSenior <= 0 || !metaJunior || isNaN(metaJunior) || metaJunior <= 0) {
+                return alert("Por favor ingresá valores válidos para Meta Senior y Meta Junior.");
+            }
             
-            // Update perfiles BAJA a 0
-            const { error: err2 } = await clienteSupabase.from('perfiles').update({ 
-                objetivo_campana: 0
+            if (!confirm(`⚠️ ATENCIÓN: Esta acción va a resetear los objetivos de todos los asesores activos:\n\n• Senior: ${metaSenior} ventas\n• Junior: ${metaJunior} ventas\n\n¿Estás seguro de que querés iniciar los objetivos para esta nueva campaña?`)) return;
+
+            // Update perfiles activos Junior a metaJunior
+            const { error: errJr } = await clienteSupabase.from('perfiles').update({ 
+                objetivo_campana: metaJunior,
+                objetivo_monto: metaJunior * 65000
+            }).ilike('categoria', 'junior').not('nombre', 'ilike', '%(BAJA)%').not('nombre', 'ilike', '%(OCULTO)%');
+
+            // Update perfiles activos Senior (o sin categoría) a metaSenior
+            const { error: errSr } = await clienteSupabase.from('perfiles').update({ 
+                objetivo_campana: metaSenior,
+                objetivo_monto: metaSenior * 65000
+            }).or('categoria.is.null,categoria.not.ilike.junior').not('nombre', 'ilike', '%(BAJA)%').not('nombre', 'ilike', '%(OCULTO)%');
+            
+            // Update perfiles BAJA / OCULTO a 0
+            const { error: errBaja } = await clienteSupabase.from('perfiles').update({ 
+                objetivo_campana: 0,
+                objetivo_monto: 0
             }).or('nombre.ilike.%BAJA%,nombre.ilike.%OCULTO%');
 
-            const error = err1 || err2;
+            const error = errJr || errSr || errBaja;
 
             if (!error) {
                 // Determinar campaña actual
@@ -868,7 +891,7 @@
                 return;
             }
             
-            alert(`¡Éxito! Los objetivos de todos los asesores se han reiniciado a ${metaBase}.`);
+            alert(`¡Éxito! Objetivos reiniciados:\n• Senior: ${metaSenior} ventas\n• Junior: ${metaJunior} ventas`);
             refrescarDatos();
         }
 
@@ -1022,7 +1045,29 @@
             const monto = vts * 65000;
             if (!id) return alert("Seleccioná un vendedor");
             const { error } = await clienteSupabase.from('perfiles').update({ objetivo_campana: vts, objetivo_monto: monto }).eq('id', id);
-            if (error) alert("Error: " + error.message); else alert("¡Metas guardadas!");
+            if (error) {
+                return alert("Error: " + error.message);
+            }
+            // Sincronizar también historial_objetivos de la campaña actual para que Gerencia y Supervisores vean el cambio al instante
+            const hoy = new Date();
+            const meses = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
+            let mIndex = hoy.getDate() >= 16 ? hoy.getMonth() + 1 : hoy.getMonth();
+            let y = hoy.getFullYear();
+            if (mIndex > 11) { mIndex = 0; y++; }
+            const campanaActual = `Campaña ${meses[mIndex]} ${y}`;
+
+            const { error: errHist } = await clienteSupabase.from('historial_objetivos').upsert([{
+                vendedor_id: id,
+                campana: campanaActual,
+                objetivo_ventas: vts
+            }], { onConflict: 'vendedor_id,campana' });
+
+            if (errHist) {
+                alert("Se guardó en el perfil, pero hubo un error al actualizar el historial de campaña: " + errHist.message);
+            } else {
+                alert(`¡Meta guardada! (${vts} ventas para ${campanaActual})`);
+                refrescarDatos();
+            }
         }
 
         let globalGenteAudit = [];
